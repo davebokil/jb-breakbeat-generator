@@ -73,7 +73,8 @@ function onSelect(record: BreakbeatRecord, activeId: string) {
   position: relative;
   display: block;
   width: var(--sleeve, 104px);
-  aspect-ratio: 1;
+  /* Explicit height, not just aspect-ratio - see Turntable.vue's .plinth. */
+  height: var(--sleeve, 104px);
   padding: 0;
   border: none;
   background: transparent;
@@ -109,7 +110,7 @@ function onSelect(record: BreakbeatRecord, activeId: string) {
   top: 6%;
   left: 6%;
   width: 88%;
-  aspect-ratio: 1;
+  height: 88%;
   border-radius: 50%;
   background: repeating-radial-gradient(circle, #1c1c1c 0 2px, #0c0c0c 3px 4px);
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.6);
@@ -122,7 +123,7 @@ function onSelect(record: BreakbeatRecord, activeId: string) {
 
 .disc-label {
   width: 36%;
-  aspect-ratio: 1;
+  height: 36%;
   border-radius: 50%;
   background: var(--label-color);
 }

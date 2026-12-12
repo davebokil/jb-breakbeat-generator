@@ -82,6 +82,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 .pads {
   position: relative;
   width: var(--deck-size, min(70vw, 340px));
+  /* Explicit height, not just aspect-ratio - see Turntable.vue's .plinth. */
+  height: var(--deck-size, min(70vw, 340px));
   aspect-ratio: 1;
   display: grid;
   grid-template-columns: repeat(4, 1fr);

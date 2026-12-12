@@ -256,6 +256,10 @@ onBeforeUnmount(cancelDemo)
   position: relative;
   /* Sized by the booth (app.vue) - one variable for every stage piece. */
   width: var(--deck-size, min(70vw, 340px));
+  /* Explicit height, not just aspect-ratio: some mobile browsers (iOS
+     Safari) don't resolve children's percentage heights against an
+     aspect-ratio-derived height, which squashed the round record into an oval. */
+  height: var(--deck-size, min(70vw, 340px));
   aspect-ratio: 1;
   /* Cream plinth with a brushed-silver strip along the top edge. */
   background:
@@ -272,6 +276,7 @@ onBeforeUnmount(cancelDemo)
 
 .platter {
   position: relative;
+  display: block;
   width: 100%;
   height: 100%;
   border-radius: 50%;
@@ -431,7 +436,8 @@ onBeforeUnmount(cancelDemo)
 .arm-pivot {
   top: 0;
   width: 100%;
-  aspect-ratio: 1;
+  /* 10% of the plinth, as a share of the arm's 64%-of-plinth height. */
+  height: 15.6%;
   transform: translateX(-50%);
   border-radius: 50%;
   background: radial-gradient(circle at 35% 35%, #ddd, #777 70%);
