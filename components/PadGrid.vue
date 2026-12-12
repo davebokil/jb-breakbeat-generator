@@ -4,11 +4,14 @@ import type { Slice } from '~/utils/transientDetection'
 const props = defineProps<{
   slices: Slice[]
   analyzing: boolean
-  height?: number | null
+  // Pad index currently hovered here or on its waveform region - lit up on
+  // both so the pad <-> region link is visible.
+  hoveredPad?: number | null
 }>()
 
 const emit = defineEmits<{
   (e: 'pad-down', padIndex: number): void
+  (e: 'hover', padIndex: number | null): void
 }>()
 
 // Physical key position (not printed character) so the 2x4 block stays in
@@ -47,17 +50,21 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 
 <template>
   <div class="pad-grid">
-    <div class="pads" :style="height ? { width: `${height}px`, height: `${height}px` } : undefined">
+    <div class="pads">
       <button
         v-for="(label, i) in PAD_KEY_LABELS"
         :key="i"
         type="button"
         class="pad"
-        :class="{ lit: flashing.has(i) }"
+        :class="{ lit: flashing.has(i), linked: hoveredPad === i && !!slices[i] }"
+        :style="{ '--slice-color': sliceColor(i) }"
         :disabled="analyzing || !slices[i]"
         :aria-label="slices[i] ? `Pad ${i + 1}, key ${label}` : `Pad ${i + 1} (no slice detected)`"
         @pointerdown="triggerPad(i)"
+        @pointerenter="emit('hover', i)"
+        @pointerleave="emit('hover', null)"
       >
+        <span class="pad-led" />
         <span class="pad-number">{{ i + 1 }}</span>
         <span class="pad-key">{{ label }}</span>
       </button>
@@ -74,24 +81,29 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 
 .pads {
   position: relative;
-  width: min(70vw, 340px);
+  width: var(--deck-size, min(70vw, 340px));
   aspect-ratio: 1;
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   grid-template-rows: repeat(2, 1fr);
   gap: 0.4rem;
   padding: 8%;
-  background: linear-gradient(160deg, #3a3a3a, #1c1c1c);
-  border-radius: 14px;
-  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.6), inset 0 0 0 4px rgba(0, 0, 0, 0.3);
+  background:
+    radial-gradient(ellipse at 30% 10%, rgba(255, 255, 255, 0.18), transparent 60%),
+    linear-gradient(160deg, #2a9393, var(--teal) 50%, var(--teal-dark));
+  border-radius: 18px;
+  box-shadow:
+    0 12px 30px rgba(0, 0, 0, 0.55),
+    inset 0 -6px 0 rgba(0, 0, 0, 0.2),
+    inset 0 1px 0 rgba(255, 255, 255, 0.25);
 }
 
 .pad {
   position: relative;
   border: none;
   border-radius: 7px;
-  background: linear-gradient(180deg, #eae6da, #c6c2b4);
-  color: #2a2822;
+  background: linear-gradient(180deg, #fbf0d6, #dcc89f);
+  color: var(--plum);
   cursor: pointer;
   touch-action: none;
   display: flex;
@@ -117,8 +129,33 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.7),
     inset 0 -3px 4px rgba(0, 0, 0, 0.15),
-    0 0 0 3px #ff5a3c,
-    0 0 14px 2px rgba(255, 90, 60, 0.75);
+    0 0 0 3px var(--slice-color),
+    0 0 14px 2px var(--slice-color);
+}
+
+.pad.linked {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.7),
+    inset 0 -3px 4px rgba(0, 0, 0, 0.15),
+    0 0 0 2px var(--slice-color);
+}
+
+.pad-led {
+  position: absolute;
+  top: 8%;
+  left: 50%;
+  width: 30%;
+  height: 6%;
+  min-height: 3px;
+  transform: translateX(-50%);
+  border-radius: 2px;
+  background: var(--slice-color);
+  opacity: 0.85;
+}
+
+.pad.lit .pad-led {
+  opacity: 1;
+  box-shadow: 0 0 6px 1px var(--slice-color);
 }
 
 .pad:not(:disabled):focus-visible {
@@ -140,7 +177,14 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
   font-size: clamp(0.6rem, 2vw, 0.8rem);
   font-weight: bold;
   letter-spacing: 0.05em;
-  color: #6b6858;
+  color: #8a6a4a;
+}
+
+/* Keyboard shortcuts mean nothing on a touch screen. */
+@media (hover: none) {
+  .pad-key {
+    display: none;
+  }
 }
 
 .analyzing-overlay {

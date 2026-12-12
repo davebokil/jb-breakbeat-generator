@@ -12,13 +12,16 @@ export default defineNuxtConfig({
       title: `${siteName} - Funky Drummer Break Sampler & Scratch Turntable`,
       link: [
         { rel: 'canonical', href: siteUrl },
-        { rel: 'icon', type: 'image/svg+xml', href: '/favicon.svg' }
+        { rel: 'icon', type: 'image/svg+xml', href: '/favicon.svg' },
+        { rel: 'preconnect', href: 'https://fonts.googleapis.com' },
+        { rel: 'preconnect', href: 'https://fonts.gstatic.com', crossorigin: '' },
+        { rel: 'stylesheet', href: 'https://fonts.googleapis.com/css2?family=Shrikhand&display=swap' }
       ],
       meta: [
         { name: 'description', content: siteDescription },
         { name: 'keywords', content: 'breakbeat generator, Godfather of Soul breaks, funky drummer, drum break sampler, hip hop breakbeats, DJ scratch simulator, online turntable, drum loop tape saturation, glue compression' },
         { name: 'robots', content: 'index, follow' },
-        { name: 'theme-color', content: '#1a1a1a' },
+        { name: 'theme-color', content: '#1d0f22' },
 
         { property: 'og:type', content: 'website' },
         { property: 'og:url', content: siteUrl },

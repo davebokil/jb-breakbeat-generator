@@ -1,24 +1,41 @@
 <script setup lang="ts">
+import type { Slice, SliceMode } from '~/utils/transientDetection'
+
+const MAX_BOUNDARIES = 8
+
 const props = defineProps<{
   peaks: Float32Array | null
   duration: number
   candidateOnsets: number[]
-  boundaries: number[]
+  slices: Slice[]
   analyzing: boolean
+  sliceMode: SliceMode
+  // Pad hovered here or on the pad grid - its region is highlighted.
+  hoveredPad?: number | null
+  // Pad just triggered - its region flashes.
+  activePad?: number | null
 }>()
 
 const emit = defineEmits<{
   (e: 'set-boundaries', times: number[]): void
+  (e: 'slice-mode', mode: SliceMode): void
+  (e: 'hover', padIndex: number | null): void
 }>()
+
+const boundaries = computed(() => props.slices.map(s => s.start))
+const atCapacity = computed(() => boundaries.value.length >= MAX_BOUNDARIES)
+// Where a click on empty waveform would add a split - drawn as a ghost line
+// so "click here to split" is shown by the cursor rather than explained.
+const ghostPct = ref<number | null>(null)
 
 const containerEl = ref<HTMLElement | null>(null)
 const canvasEl = ref<HTMLCanvasElement | null>(null)
 let resizeObserver: ResizeObserver | null = null
 
 // Numbered chronologically to match the pad grid's own numbering.
-const sortedBoundaries = computed(() => [...props.boundaries].sort((a, b) => a - b))
+const sortedBoundaries = computed(() => [...boundaries.value].sort((a, b) => a - b))
 // Candidates already promoted to a boundary aren't shown again as a tick.
-const unusedCandidates = computed(() => props.candidateOnsets.filter(time => !props.boundaries.includes(time)))
+const unusedCandidates = computed(() => props.candidateOnsets.filter(time => !boundaries.value.includes(time)))
 
 function pct(time: number) {
   if (!props.duration) return 0
@@ -60,12 +77,29 @@ function draw() {
 watch(() => props.peaks, () => draw())
 
 function addBoundary(time: number) {
-  if (props.boundaries.length >= 8) return // ignore at capacity - remove one first
-  emit('set-boundaries', [...props.boundaries, time])
+  if (atCapacity.value) return // ignore at capacity - remove one first
+  emit('set-boundaries', [...boundaries.value, time])
 }
 
 function removeBoundary(time: number) {
-  emit('set-boundaries', props.boundaries.filter(t => t !== time))
+  emit('set-boundaries', boundaries.value.filter(t => t !== time))
+}
+
+// Only empty waveform (canvas/regions) gets the ghost line - ticks and
+// markers have their own hover cue.
+function onContainerMove(event: PointerEvent) {
+  const target = event.target as HTMLElement
+  if (props.analyzing || !props.duration || atCapacity.value || target.closest('button')) {
+    ghostPct.value = null
+    return
+  }
+  const rect = (event.currentTarget as HTMLElement).getBoundingClientRect()
+  ghostPct.value = ((event.clientX - rect.left) / rect.width) * 100
+}
+
+function onContainerLeave() {
+  ghostPct.value = null
+  emit('hover', null)
 }
 
 // Only reachable when a click doesn't land on a tick/boundary button, since
@@ -92,13 +126,44 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="waveform-editor">
+    <div class="toolbar">
+      <div class="slice-toggle" role="group" aria-label="Slicing mode">
+        <button
+          type="button"
+          :class="{ active: sliceMode === 'transient' }"
+          title="Slice at detected drum hits"
+          @click="emit('slice-mode', 'transient')"
+        >
+          AUTO
+        </button>
+        <button
+          type="button"
+          :class="{ active: sliceMode === 'equal' }"
+          title="Slice into 8 equal parts"
+          @click="emit('slice-mode', 'equal')"
+        >
+          EQUAL
+        </button>
+      </div>
+    </div>
     <div
       ref="containerEl"
       class="waveform"
-      :class="{ disabled: analyzing }"
+      :class="{ disabled: analyzing, full: atCapacity }"
       @click="onContainerClick"
+      @pointermove="onContainerMove"
+      @pointerleave="onContainerLeave"
     >
+      <div
+        v-for="(slice, i) in slices"
+        :key="`r-${slice.start}`"
+        class="region"
+        :class="{ hovered: hoveredPad === i, active: activePad === i }"
+        :style="{ left: pct(slice.start) + '%', width: (pct(slice.end) - pct(slice.start)) + '%', '--slice-color': sliceColor(i) }"
+        @pointerenter="emit('hover', i)"
+      />
       <canvas ref="canvasEl" class="waveform-canvas" />
+      <div v-if="ghostPct !== null" class="ghost" :style="{ left: ghostPct + '%' }" />
       <button
         v-for="time in unusedCandidates"
         :key="`c-${time}`"
@@ -113,17 +178,15 @@ onBeforeUnmount(() => {
         :key="`b-${time}`"
         type="button"
         class="boundary"
-        :style="{ left: pct(time) + '%' }"
+        :style="{ left: pct(time) + '%', '--slice-color': sliceColor(i) }"
         :aria-label="`Remove pad ${i + 1}'s boundary`"
         @click.stop="removeBoundary(time)"
       >
-        {{ i + 1 }}
+        <span class="num">{{ i + 1 }}</span>
+        <span class="remove">×</span>
       </button>
       <div v-if="analyzing" class="analyzing-overlay">ANALYZING…</div>
     </div>
-    <p class="hint">
-      Click a tick to use that hit as a pad boundary. Click a numbered marker to remove it. Click empty space for a custom split point.
-    </p>
   </div>
 </template>
 
@@ -139,11 +202,92 @@ onBeforeUnmount(() => {
   position: relative;
   height: 140px;
   border-radius: 10px;
-  background: #141414;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+  background: var(--plum);
+  box-shadow: inset 0 0 0 2px rgba(242, 177, 52, 0.45), 0 8px 20px rgba(0, 0, 0, 0.35);
   cursor: pointer;
   touch-action: none;
   overflow: hidden;
+}
+
+.toolbar {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.slice-toggle {
+  display: flex;
+  border: 2px solid var(--mustard);
+  border-radius: 50px;
+  overflow: hidden;
+}
+
+.slice-toggle button {
+  padding: 0.3rem 0.9rem;
+  border: none;
+  background: transparent;
+  color: var(--cream);
+  font-size: 0.7rem;
+  font-weight: bold;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+
+.slice-toggle button.active {
+  background: var(--mustard);
+  color: var(--plum-deep);
+}
+
+.slice-toggle button:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: -2px;
+}
+
+.waveform.full {
+  cursor: default;
+}
+
+.region {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: var(--slice-color);
+  opacity: 0.14;
+  transition: opacity 0.12s;
+}
+
+.region.hovered {
+  opacity: 0.3;
+}
+
+.region.active {
+  opacity: 0.5;
+  transition: none;
+}
+
+.waveform-canvas {
+  pointer-events: none;
+}
+
+.ghost {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 0;
+  border-left: 2px dashed rgba(255, 255, 255, 0.55);
+  transform: translateX(-1px);
+  pointer-events: none;
+}
+
+.ghost::after {
+  content: '+';
+  position: absolute;
+  top: 2px;
+  left: 4px;
+  color: #fff;
+  font-size: 0.85rem;
+  font-weight: 900;
+  line-height: 1;
 }
 
 .waveform.disabled {
@@ -183,7 +327,20 @@ onBeforeUnmount(() => {
 
 .tick:hover::before,
 .tick:focus-visible::before {
-  background: rgba(232, 232, 232, 0.7);
+  background: rgba(232, 232, 232, 0.85);
+}
+
+.tick:hover::after,
+.tick:focus-visible::after {
+  content: '+';
+  position: absolute;
+  top: 2px;
+  left: 50%;
+  transform: translateX(-50%);
+  color: #fff;
+  font-size: 0.85rem;
+  font-weight: 900;
+  line-height: 1;
 }
 
 .boundary {
@@ -194,10 +351,11 @@ onBeforeUnmount(() => {
   margin-left: -10px;
   display: flex;
   justify-content: center;
+  align-items: flex-start;
   padding: 3px 0 0;
   border: none;
   background: transparent;
-  color: #ff8a4c;
+  color: var(--slice-color);
   font-size: 0.7rem;
   font-weight: 900;
   line-height: 1;
@@ -212,17 +370,36 @@ onBeforeUnmount(() => {
   left: 50%;
   width: 2px;
   transform: translateX(-50%);
-  background: #ff8a4c;
+  background: var(--slice-color);
 }
 
-.boundary:hover,
-.boundary:focus-visible {
-  color: #ffb385;
+.boundary .num,
+.boundary .remove {
+  position: relative;
+  padding: 1px 3px;
+  border-radius: 3px;
+  background: var(--plum);
+}
+
+.boundary .remove {
+  display: none;
+  color: #fff;
+}
+
+.boundary:hover .num,
+.boundary:focus-visible .num {
+  display: none;
+}
+
+.boundary:hover .remove,
+.boundary:focus-visible .remove {
+  display: inline;
 }
 
 .boundary:hover::before,
 .boundary:focus-visible::before {
-  background: #ffb385;
+  background: #fff;
+  opacity: 0.8;
 }
 
 .analyzing-overlay {
@@ -236,12 +413,5 @@ onBeforeUnmount(() => {
   font-weight: bold;
   letter-spacing: 0.1em;
   font-size: 0.9rem;
-}
-
-.hint {
-  margin: 0;
-  color: #999;
-  font-size: 0.8rem;
-  text-align: center;
 }
 </style>

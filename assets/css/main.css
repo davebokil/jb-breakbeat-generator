@@ -12,11 +12,27 @@
   box-sizing: border-box;
 }
 
+/* 70s soul/funk palette, shared by every component. */
+:root {
+  --plum-deep: #1d0f22;
+  --plum: #2e1736;
+  --orange: #e8601c;
+  --mustard: #f2b134;
+  --red: #c8341e;
+  --teal: #1f7a7a;
+  --teal-dark: #155757;
+  --cream: #f3e4c4;
+  --chrome: linear-gradient(90deg, #9a9a9a, #f4f4f4 45%, #b8b8b8 70%, #8a8a8a);
+  --stripes: linear-gradient(180deg, var(--red) 0 33.3%, var(--orange) 33.3% 66.6%, var(--mustard) 66.6% 100%);
+  --display-font: "Shrikhand", "Cooper Black", Georgia, serif;
+}
+
 html, body {
   margin: 0;
   padding: 0;
   min-height: 100%;
-  background-color: #1a1a1a;
+  background-color: var(--plum-deep);
+  color: var(--cream);
   font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
   overflow-x: hidden;
 }
